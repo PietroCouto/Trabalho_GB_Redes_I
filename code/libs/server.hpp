@@ -27,12 +27,16 @@ public:
 
     // Methods
     void receive_message();
+    void close_connection();
+
     int send_message(const std::string &message);
-    bool has_message();
     int start(int port, const char *ip = "127.0.0.1");
     int reconnect();
+
     std::string get_message();
+
     bool is_connected();
+    bool has_message();
 
 private:
     // Variables
@@ -203,7 +207,7 @@ void Server::receive_message()
     int read_bytes = 0;
 
     // Keep the function alive
-    while (true)
+    while (this->has_connection)
     {
         // Try to read a stream
         read_bytes = recv(this->mode ? this->peer_sock : this->sock_fd, aux_buffer, sizeof(aux_buffer), 0);
@@ -247,7 +251,8 @@ int Server::send_message(const std::string &message)
     if (!this->has_connection)
         return -1;
 
-    return send(this->mode ? this->peer_sock : this->sock_fd, message.c_str(), strlen(message.c_str()), 0);
+    std::string payload = message + '\n';
+    return send(this->mode ? this->peer_sock : this->sock_fd, payload.c_str(), payload.size(), 0);
 }
 
 /**
@@ -285,6 +290,9 @@ std::string Server::get_message()
     {
         if (this->buffer[i] == '\n')
             break;
+
+        if (this->buffer[i] == '\r')
+            continue;
 
         message.push_back(this->buffer[i]);
     }
@@ -380,6 +388,16 @@ int Server::reconnect()
 bool Server::is_connected()
 {
     return this->has_connection;
+}
+
+/**
+ * Set the connection as false to end the receive_message
+ * @returns Boolean representing the connection status
+ */
+void Server::close_connection()
+{
+    shutdown(this->mode ? this->peer_sock : this->sock_fd, SHUT_RDWR);
+    this->has_connection = false;
 }
 
 #endif

@@ -20,6 +20,7 @@ public:
     // Methods
     void show_board();
     void show_available_ships();
+    void set_game_over();
 
     int get_available_ships(std::string type);
     int get_ship_size(std::string type);
@@ -32,6 +33,7 @@ public:
     bool get_ally_turn();
     bool validate_ally_shot_coordinates(char line, int column);
     bool insert_ship(char line, int column, std::string type, char direction);
+    bool insert_enemy_fleet(std::string);
 
 private:
     // Attributes
@@ -43,6 +45,7 @@ private:
     Ship ships[6];
 
     bool ally_turn;
+    bool game_over;
 
     // Methods
     bool validate_coordinates(char line, int column);
@@ -77,6 +80,8 @@ Board::Board(bool ally_starts)
 
     // Set the starting player
     this->ally_turn = ally_starts;
+
+    this->game_over = false;
 }
 
 /**
@@ -305,6 +310,11 @@ int Board::get_available_ships(std::string type)
  */
 std::string Board::enemy_shot(char line, int column)
 {
+    // Check if the game has ended
+    if (!this->game_over)
+        return std::string("ERRO jogo acabou!");
+    ;
+
     // Check if it is the enemy turn
     if (this->ally_turn)
         return std::string("ERRO turno errado!");
@@ -357,6 +367,9 @@ std::string Board::enemy_shot(char line, int column)
  */
 bool Board::check_game_over()
 {
+    if (this->game_over)
+        return true;
+
     for (int i = 0; i < 6; i++)
         if (!ships[i].has_sunken())
             return false;
@@ -393,6 +406,10 @@ int Board::set_placed(std::string type)
  */
 bool Board::ally_shot(char line, int column, bool hit)
 {
+    // Check if the game has ended
+    if (!this->game_over)
+        return false;
+
     // Check if it is the ally turn
     if (!this->ally_turn)
         return false;
@@ -431,6 +448,9 @@ bool Board::get_ally_turn()
 }
 
 /**
+ * Check if an ally shot is possible at given coordinates
+ * @param line The line coordinate
+ * @param column The column coordinate
  * @returns Boolean representing the validity
  */
 bool Board::validate_ally_shot_coordinates(char line, int column)
@@ -448,5 +468,15 @@ bool Board::validate_ally_shot_coordinates(char line, int column)
 
     return true;
 }
+
+/**
+ * Set the game as ended
+ */
+void Board::set_game_over()
+{
+    this->game_over = true;
+}
+
+bool Board::insert_enemy_fleet(std::string) {}
 
 #endif
