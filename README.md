@@ -46,3 +46,13 @@ No segundo terminal, informe a flag `-c` (ou `--connect`), o endereço IPv4 do s
 ```bash
 ./main -c 127.0.0.1 5050
 ```
+
+## Como Jogar
+
+1. **Identificação:** Digite o nome do jogador em cada terminal para concluir o handshake (`OLA`).
+2. **Posicionamento:** Posicione os **6 navios** no tabuleiro `10x10` (linhas `A`–`J`, colunas `1`–`10`, orientação `H` para horizontal ou `V` para vertical):
+   * `1x PA` — Porta-aviões (5 casas)
+   * `1x EN` — Encouraçado (4 casas)
+   * `2x CR` — Cruzador (3 casas)
+   * `2x DE` — Destroyer (2 casas)
+3. **Combate:** Após ambos enviarem `PRONTO`, alterne os disparos informando linha e coluna até que todas as 19 casas de uma das frotas sejam afundadas (`FIM`), ocorrendo então a troca de frotas (`FROTA`) e o encerramento (`TCHAU`).
