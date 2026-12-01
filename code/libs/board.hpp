@@ -20,7 +20,7 @@ class Board
 {
 public:
     // Constructor
-    Board(bool ally_starts);
+    Board(bool ally_starts, std::string player_name, std::string enemy_name);
 
     // Methods
     void show_board();
@@ -46,6 +46,8 @@ private:
     int enemy_side[10][10];
 
     std::string positions;
+    std::string player_name;
+    std::string enemy_name;
 
     Ship ships[6];
 
@@ -63,7 +65,7 @@ private:
  * Constructor
  * @param ally_starts Whether the ally should start the game
  */
-Board::Board(bool ally_starts)
+Board::Board(bool ally_starts, std::string player_name, std::string enemy_name)
 {
     // Set the board to water
     for (int i = 0; i < 10; i++)
@@ -76,17 +78,20 @@ Board::Board(bool ally_starts)
     }
 
     // Create the ships
-    ships[0] = Ship("PA", 5);
-    ships[1] = Ship("EN", 4);
-    ships[2] = Ship("CR", 3);
-    ships[3] = Ship("CR", 3);
-    ships[4] = Ship("DE", 2);
-    ships[5] = Ship("DE", 2);
+    ships[0] = Ship("PA", "Porta-Aviões", 5);
+    ships[1] = Ship("EN", "Encouraçado", 4);
+    ships[2] = Ship("CR", "Cruzador", 3);
+    ships[3] = Ship("CR", "Cruzador", 3);
+    ships[4] = Ship("DE", "Destroyer", 2);
+    ships[5] = Ship("DE", "Destroyer", 2);
 
     // Set the starting player
     this->ally_turn = ally_starts;
 
     this->game_over = false;
+
+    this->player_name = player_name;
+    this->enemy_name = enemy_name;
 }
 
 /**
@@ -94,7 +99,7 @@ Board::Board(bool ally_starts)
  */
 void Board::show_board()
 {
-    std::cout << "              JOGADOR                           INIMIGO\n\n";
+    std::cout << "              " << player_name << "                           " << enemy_name << "\n\n";
     std::cout << "   01 02 03 04 05 06 07 08 09 10     01 02 03 04 05 06 07 08 09 10\n\n";
 
     // Displays the lines
@@ -360,7 +365,7 @@ std::string Board::enemy_shot(char line, int column)
 
     std::string result;
 
-    result.append("AFUNDOU " + ships[ship_index].get_type());
+    result.append("AFUNDOU " + ships[ship_index].get_name());
 
     // Check if the game has ended
     if (check_game_over())
@@ -484,10 +489,15 @@ void Board::set_game_over()
 
 bool Board::insert_enemy_fleet(std::string fleet_str)
 {
-    // Temporary 10x10 grid to validate placement without corrupting board state
-    char audit_grid[10][10] = {};
+    // Cópia temporária de enemy_side para validar sem corromper o tabuleiro em caso de erro
+    int temp_enemy[10][10];
+    for (int r = 0; r < 10; r++)
+        for (int c = 0; c < 10; c++)
+            temp_enemy[r][c] = enemy_side[r][c];
 
-    // Expected fleet counts: 1 PA (5), 1 EN (4), 2 CR (3), 2 DE (2)
+    // Matriz auxiliar para detectar sobreposição entre os navios recebidos
+    bool has_ship[10][10] = {};
+
     int pa_count = 0;
     int en_count = 0;
     int cr_count = 0;
@@ -496,31 +506,27 @@ bool Board::insert_enemy_fleet(std::string fleet_str)
     std::stringstream ss(fleet_str);
     std::string entry;
 
-    // Split by ' ' (e.g., "PA:A3:H DE:B1:V DE:D1:V EN:C6:V CR:I4:H CR:H10:V")
     while (std::getline(ss, entry, ' '))
     {
         if (entry.empty())
             continue;
 
-        // Expected format: <TYPE>:<ROW><COL>-<ORIENT> (minimum 6 chars, e.g. "PA:A3-H")
-        size_t colon = entry.find(':');
-        size_t dash = entry.find(':', colon == std::string::npos ? 0 : colon + 1);
-        if (colon != 2 || dash == std::string::npos || dash + 2 != entry.size())
+        size_t first_colon = entry.find(':');
+        size_t second_colon = entry.find(':', first_colon == std::string::npos ? 0 : first_colon + 1);
+        if (first_colon != 2 || second_colon == std::string::npos || second_colon + 2 != entry.size())
             return false;
 
         std::string type = entry.substr(0, 2);
-        char row_char = std::toupper(static_cast<unsigned char>(entry[colon + 1]));
-        char orientation = std::toupper(static_cast<unsigned char>(entry[dash + 1]));
+        char row_char = std::toupper(static_cast<unsigned char>(entry[first_colon + 1]));
+        char orientation = std::toupper(static_cast<unsigned char>(entry[second_colon + 1]));
 
-        // Validate row (A-J) and orientation (H or V)
         if (row_char < 'A' || row_char > 'J' || (orientation != 'H' && orientation != 'V'))
             return false;
 
-        // Parse column (1-10) strictly
         int col = 0;
         try
         {
-            std::string col_str = entry.substr(colon + 2, dash - (colon + 2));
+            std::string col_str = entry.substr(first_colon + 2, second_colon - (first_colon + 2));
             size_t idx = 0;
             col = std::stoi(col_str, &idx);
             if (idx != col_str.size() || col < 1 || col > 10)
@@ -531,25 +537,31 @@ bool Board::insert_enemy_fleet(std::string fleet_str)
             return false;
         }
 
-        // Determine ship length and enforce exact fleet composition
+        // Mapeia o tipo para o índice correspondente do vetor ships[] (0..5)
+        int ship_index = -1;
         int length = 0;
+
         if (type == "PA")
         {
+            ship_index = 0;
             length = 5;
             pa_count++;
         }
         else if (type == "EN")
         {
+            ship_index = 1;
             length = 4;
             en_count++;
         }
         else if (type == "CR")
         {
+            ship_index = 2 + cr_count;
             length = 3;
             cr_count++;
         }
         else if (type == "DE")
         {
+            ship_index = 4 + de_count;
             length = 2;
             de_count++;
         }
@@ -561,42 +573,35 @@ bool Board::insert_enemy_fleet(std::string fleet_str)
         int r = row_char - 'A';
         int c = col - 1;
 
-        // Bounds check
         if (orientation == 'H' && c + length > 10)
             return false;
         if (orientation == 'V' && r + length > 10)
             return false;
 
-        // Overlap check and placement on audit grid
         for (int i = 0; i < length; i++)
         {
             int cur_r = (orientation == 'V') ? r + i : r;
             int cur_c = (orientation == 'H') ? c + i : c;
 
-            if (audit_grid[cur_r][cur_c] != '\0')
+            // Impede sobreposição entre dois navios da frota
+            if (has_ship[cur_r][cur_c])
                 return false;
 
-            audit_grid[cur_r][cur_c] = 'S';
+            has_ship[cur_r][cur_c] = true;
+
+            // Preenche apenas se a célula ainda for água não explorada (-1), mantendo tiros (6 e 7)
+            if (temp_enemy[cur_r][cur_c] == -1)
+                temp_enemy[cur_r][cur_c] = ship_index;
         }
     }
 
-    // Verify exact required ship counts (6 ships total: 1 PA, 1 EN, 2 CR, 2 DE)
     if (pa_count != 1 || en_count != 1 || cr_count != 2 || de_count != 2)
         return false;
 
-    // Cross-check the declared fleet against your tracked enemy board hits/misses
-    // (Adjust member name `enemy_board` / cell markers to match your board.hpp)
+    // Aplica o resultado validado no tabuleiro do inimigo
     for (int r = 0; r < 10; r++)
-    {
         for (int c = 0; c < 10; c++)
-        {
-            if (enemy_side[r][c] == 6 && audit_grid[r][c] != 'S')
-                return false;
-
-            if (enemy_side[r][c] == 7 && audit_grid[r][c] == 'S')
-                return false;
-        }
-    }
+            enemy_side[r][c] = temp_enemy[r][c];
 
     return true;
 }

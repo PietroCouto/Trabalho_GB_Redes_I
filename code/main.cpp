@@ -66,7 +66,7 @@ int main(int argc, char *argv[])
         // Try to start the client
         if (server->start(std::stoi(argv[3]), argv[2]) == -1)
         {
-            wait_for_enter("ERRO ao conectar ao servidor! Encerrando...");
+            std::cout << "ERRO ao conectar ao servidor! Encerrando...\n";
             return -1;
         }
     }
@@ -79,7 +79,7 @@ int main(int argc, char *argv[])
         // Try to start the server
         if (server->start(std::stoi(argv[2])) == -1)
         {
-            wait_for_enter("ERRO ao receber conexões! Encerrando...");
+            std::cout << "ERRO ao receber conexões! Encerrando...\n";
             return -1;
         }
     }
@@ -95,13 +95,14 @@ int main(int argc, char *argv[])
     if (!greetings_handler(&name, &enemy_name))
         return -1;
 
-    std::cout << "Jogando contra: " << enemy_name << "\n";
-
     // Start the board
-    board = new Board(mode);
+    board = new Board(mode, name, enemy_name);
 
     // Insert the ships into the board
     insert_ships(board);
+
+    // Updates the board
+    board->show_board();
 
     // Handle the ready state process
     if (!ready_handler())
@@ -109,7 +110,6 @@ int main(int argc, char *argv[])
 
     sequence = 1;
     last_received_sequence = 0;
-
     last_message = "";
 
     int attempts = 1;
@@ -119,13 +119,8 @@ int main(int argc, char *argv[])
     // Game loop
     while (!board->check_game_over())
     {
-        system("clear");
-
-        // Display the game board
-        board->show_board();
-
         // Ally turn
-        if (board->get_ally_turn() && !ally_play_handler())
+        if (board->get_ally_turn() && !ally_play_handler() && !board->check_game_over())
         {
             if (attempts >= 10)
             {
@@ -144,8 +139,13 @@ int main(int argc, char *argv[])
         attempts = 1;
 
         // Enemy turn
-        if (!board->get_ally_turn() && !enemy_play_handler())
-            return -1;
+        if (!board->get_ally_turn() && !board->check_game_over())
+        {
+            std::cout << "Aguardando jogada de " << enemy_name << "...\n";
+
+            if (!enemy_play_handler())
+                return -1;
+        }
     }
 
     in_game = false;
@@ -154,6 +154,10 @@ int main(int argc, char *argv[])
     if (!fleet_exchange_handler())
         return -1;
 
+    system("clear");
+
+    board->show_board();
+    
     // End the communication
     farewell_handler();
 
@@ -253,6 +257,8 @@ bool greetings_handler(std::string *name, std::string *enemy_name)
         return false;
     }
 
+    std::cout << "Aguardando inimigo...\n";
+
     while (true)
     {
         if (server->has_message())
@@ -323,6 +329,9 @@ bool ally_play_handler()
     // Get the coordinates from user
     while (true)
     {
+        system("clear");
+
+        board->show_board();
 
         std::cout << "Linha (A-J): ";
 
@@ -417,15 +426,19 @@ bool ally_play_handler()
 
                 // Check if a ship has been sunken
                 if (reply.find("AFUNDOU") != std::string::npos)
-                {
-                    std::cout << reply.substr(reply.find("AFUNDOU"));
                     hit = true;
-                }
 
                 last_received_sequence = result_sequence;
 
                 // Register the result
                 board->ally_shot(line, column, hit);
+
+                system("clear");
+
+                board->show_board();
+
+                if (reply.find("AFUNDOU") != std::string::npos)
+                    std::cout << reply.substr(reply.find("AFUNDOU")) << "\n\n";
 
                 // Check if the game has ended
                 if (reply.find("FIM") != std::string::npos)
