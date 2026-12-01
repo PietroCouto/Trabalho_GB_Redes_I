@@ -130,6 +130,9 @@ void Board::show_board()
         // Displays the enemy line
         for (int j = 0; j < 10; j++)
         {
+            if (enemy_side[line][j] >= 0 && enemy_side[line][j] < 6)
+                std::cout << ships[enemy_side[line][j]].get_type();
+
             if (enemy_side[line][j] == -1)
                 std::cout << "~~";
 

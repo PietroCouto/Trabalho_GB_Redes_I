@@ -157,7 +157,7 @@ int main(int argc, char *argv[])
     system("clear");
 
     board->show_board();
-    
+
     // End the communication
     farewell_handler();
 
@@ -439,6 +439,12 @@ bool ally_play_handler()
 
                 if (reply.find("AFUNDOU") != std::string::npos)
                     std::cout << reply.substr(reply.find("AFUNDOU")) << "\n\n";
+
+                if (reply.find("ACERTOU") != std::string::npos)
+                    std::cout << reply.substr(reply.find("ACERTOU")) << "\n\n";
+
+                if (reply.find("AGUA") != std::string::npos)
+                    std::cout << reply.substr(reply.find("AGUA")) << "\n\n";
 
                 // Check if the game has ended
                 if (reply.find("FIM") != std::string::npos)
