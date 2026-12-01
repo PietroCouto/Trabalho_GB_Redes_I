@@ -24,7 +24,7 @@ Implementação do jogo **Batalha Naval** em rede via sockets TCP (`AF_INET`), d
 No diretório raiz do projeto, execute:
 
 ```bash
-g++ -fdiagnostics-color=always -g ./main.cpp -o ./main
+g++ -fdiagnostics-color=always -g ./code/main.cpp -o ./main
 ```
 
 ## Execução
