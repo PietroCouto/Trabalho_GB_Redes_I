@@ -21,6 +21,12 @@
 inline std::thread listen_t;
 inline Server *server;
 inline Board *board;
+inline int sequence;
+inline int last_received_sequence;
+inline int last_sent_sequence;
+inline std::string last_message;
+inline bool in_game = false;
+
 /**
  * Prototypes
  */
@@ -28,10 +34,11 @@ bool reconnection_handler();
 bool ready_handler();
 bool greetings_handler(std::string *name, std::string *enemy_name);
 bool message_handler(std::string message);
-bool ally_play_handler(int *sequence);
-bool enemy_play_handler(int *sequence, std::string *last_reply);
+bool ally_play_handler();
+bool enemy_play_handler();
 void farewell_handler();
 bool fleet_exchange_handler();
+bool resume_handler();
 
 /**
  * Battleship game
@@ -41,6 +48,7 @@ bool fleet_exchange_handler();
  */
 int main(int argc, char *argv[])
 {
+    // Validate the provided options
     int mode = validate_options(argc, argv);
 
     // Check if the selected mode is valid
@@ -55,6 +63,7 @@ int main(int argc, char *argv[])
     {
         std::cout << "Conectando em " << argv[2] << ":" << argv[3] << "...\n";
 
+        // Try to start the client
         if (server->start(std::stoi(argv[3]), argv[2]) == -1)
         {
             wait_for_enter("ERRO ao conectar ao servidor! Encerrando...");
@@ -67,6 +76,7 @@ int main(int argc, char *argv[])
     {
         std::cout << "Iniciando servidor e aguardando conexões...\n";
 
+        // Try to start the server
         if (server->start(std::stoi(argv[2])) == -1)
         {
             wait_for_enter("ERRO ao receber conexões! Encerrando...");
@@ -81,6 +91,7 @@ int main(int argc, char *argv[])
     std::string name;
     std::string enemy_name;
 
+    // Handle the greetings process
     if (!greetings_handler(&name, &enemy_name))
         return -1;
 
@@ -100,14 +111,18 @@ int main(int argc, char *argv[])
     // Insert the ships into the board
     insert_ships(board);
 
+    // Handle the ready state process
     if (!ready_handler())
         return -1;
 
-    int sequence = 1;
-    int last_received = 0;
+    sequence = 1;
+    last_received_sequence = 0;
 
-    std::string last_reply;
+    last_message = "";
+
     int attempts = 1;
+
+    in_game = true;
 
     // Game loop
     while (!board->check_game_over())
@@ -118,7 +133,7 @@ int main(int argc, char *argv[])
         board->show_board();
 
         // Ally turn
-        if (board->get_ally_turn() && !ally_play_handler(&sequence))
+        if (board->get_ally_turn() && !ally_play_handler())
         {
             if (attempts >= 10)
             {
@@ -137,9 +152,11 @@ int main(int argc, char *argv[])
         attempts = 1;
 
         // Enemy turn
-        if (!board->get_ally_turn() && !enemy_play_handler(&sequence, &last_reply))
+        if (!board->get_ally_turn() && !enemy_play_handler())
             return -1;
     }
+
+    in_game = false;
 
     // Exchange and validate the fleets
     if (!fleet_exchange_handler())
@@ -182,7 +199,10 @@ bool reconnection_handler()
         {
             listen_t = std::thread(&Server::receive_message, server);
 
-            wait_for_enter("Conexão reestabelecida!");
+            std::cout << "Conexão reestabelecida!\n";
+
+            if (in_game)
+                return resume_handler();
 
             return true;
         }
@@ -247,6 +267,13 @@ bool greetings_handler(std::string *name, std::string *enemy_name)
         {
             std::string message = server->get_message();
 
+            // Check for errors
+            if (message.rfind("ERRO ", 0) == 0)
+            {
+                std::cout << message << '\n';
+                continue;
+            }
+
             if (message.rfind("OLA", 0) == 0)
             {
                 // Check if the protocol version is invalid
@@ -292,15 +319,14 @@ bool message_handler(std::string message)
 /**
  * Performs the ally play
  * @param board Pointer to the game board
- * @param sequence Pointer to the sequence number counter
  * @returns Boolean representing the success of the operation
  */
-bool ally_play_handler(int *sequence)
+bool ally_play_handler()
 {
     char line = ' ';
     int column = -1;
 
-    std::string message = "TIRO " + std::to_string(*sequence) + " ";
+    std::string message = "TIRO " + std::to_string(sequence) + " ";
 
     // Get the coordinates from user
     while (true)
@@ -337,27 +363,37 @@ bool ally_play_handler(int *sequence)
     if (!message_handler(message))
         return false;
 
+    // Update the last sent message and sequence
+    last_message = message;
+    last_sent_sequence = sequence;
+
     bool hit = false;
 
     int result_sequence = 0;
 
+    // Start the timer
     auto start = std::chrono::steady_clock::now();
 
     // Wait for the result
     while (true)
     {
+        // Check if the server has messages
         if (server->has_message())
         {
+            // Get a message from the server
             std::string reply = server->get_message();
 
+            // Check for error replies
             if (reply.rfind("ERRO", 0) == 0)
             {
                 std::cout << reply << "\n";
                 return false;
             }
 
+            // Check if it is a result message
             if (reply.rfind("RESULTADO", 0) == 0)
             {
+                // Try to extract the sequence number
                 try
                 {
                     result_sequence = std::stoi(reply.substr(10));
@@ -368,9 +404,11 @@ bool ally_play_handler(int *sequence)
                     continue;
                 }
 
-                if (result_sequence != *sequence)
+                // Check if the sequence numbers match
+                if (result_sequence != sequence)
                     continue;
 
+                // Check for unexpected message
                 if (reply.find("AGUA") == std::string::npos && reply.find("ACERTOU") == std::string::npos && reply.find("AFUNDOU") == std::string::npos)
                 {
                     message_handler("ERRO resultado inválido!");
@@ -392,6 +430,8 @@ bool ally_play_handler(int *sequence)
                     hit = true;
                 }
 
+                last_received_sequence = result_sequence;
+
                 // Register the result
                 board->ally_shot(line, column, hit);
 
@@ -399,12 +439,14 @@ bool ally_play_handler(int *sequence)
                 if (reply.find("FIM") != std::string::npos)
                     board->set_game_over();
 
-                (*sequence)++;
+                // Update the sequence number
+                sequence++;
 
                 return true;
             }
         }
 
+        // Check for reply timeout
         if (std::chrono::steady_clock::now() - start >= std::chrono::seconds(5))
         {
             std::cout << "Sem resposta do adversário, reenviando tiro...\n";
@@ -427,11 +469,9 @@ bool ally_play_handler(int *sequence)
 /**
  * Performs the enemy play
  * @param board Pointer to the game board
- * @param sequence Pointer to the sequence number counter
- * @param last_reply Pointer to the last reply string
  * @returns Boolean representing the success of the operation
  */
-bool enemy_play_handler(int *sequence, std::string *last_reply)
+bool enemy_play_handler()
 {
     int shot_sequence = 0;
 
@@ -444,6 +484,13 @@ bool enemy_play_handler(int *sequence, std::string *last_reply)
             std::string message = server->get_message();
 
             int space = message.find_last_of(' ');
+
+            // Check for errors
+            if (message.rfind("ERRO ", 0) == 0)
+            {
+                std::cout << message << '\n';
+                continue;
+            }
 
             // Check the message formatting
             if (message.rfind("TIRO ", 0) != 0 || space == std::string::npos || space < 6 || space + 2 >= message.size())
@@ -475,16 +522,16 @@ bool enemy_play_handler(int *sequence, std::string *last_reply)
             }
 
             // Check if it is a repeated sequence number
-            if (*sequence > 1 && shot_sequence == *sequence - 1)
+            if (sequence > 1 && shot_sequence == sequence - 1)
             {
-                if (!message_handler(*last_reply))
+                if (!message_handler(last_message))
                     return false;
 
                 continue;
             }
 
             // Check if the sequence number matches the expected one
-            if (shot_sequence != *sequence)
+            if (shot_sequence != sequence)
                 continue;
 
             // Get the line coordinate
@@ -512,13 +559,13 @@ bool enemy_play_handler(int *sequence, std::string *last_reply)
             }
 
             // Assembles the reply
-            std::string reply = "RESULTADO " + std::to_string(*sequence) + " ";
+            std::string reply = "RESULTADO " + std::to_string(sequence) + " ";
 
             // Perform the play
             std::string result = board->enemy_shot(line, column);
 
             // Check if an error happened
-            if (result.rfind("ERRO", 0) == 0)
+            if (result.rfind("ERRO ", 0) == 0)
             {
                 // Send the error
                 if (!message_handler(result))
@@ -527,18 +574,23 @@ bool enemy_play_handler(int *sequence, std::string *last_reply)
                 continue;
             }
 
+            last_received_sequence = shot_sequence;
+
             // Append the result to the reply
             reply.append(result);
 
             // Save the reply for later usage
-            *last_reply = reply;
+            last_message = reply;
 
             // Send reply
             if (!message_handler(reply))
                 return false;
 
+            last_sent_sequence = sequence;
+            last_message = reply;
+
             // Increment the sequence number
-            (*sequence)++;
+            sequence++;
 
             return true;
         }
@@ -597,6 +649,13 @@ bool fleet_exchange_handler()
 
             std::string message = server->get_message();
 
+            // Check for errors
+            if (message.rfind("ERRO ", 0) == 0)
+            {
+                std::cout << message << '\n';
+                continue;
+            }
+
             // Check for malformed fleet message
             if (message.rfind("FROTA ") != 0 || message.size() <= 6)
             {
@@ -611,6 +670,100 @@ bool fleet_exchange_handler()
                 std::cout << "Frota do inimigo é inválida!\n";
 
             return true;
+        }
+
+        // Try to reconnect if disconnected
+        if (!server->is_connected() && !reconnection_handler())
+            return false;
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+
+    return false;
+}
+
+/**
+ * Handles the reconnection resume process
+ * @returns Boolean representing the operation's success
+ */
+bool resume_handler()
+{
+    in_game = false;
+
+    if (!message_handler("RETOMAR " + std::to_string(last_sent_sequence) + " " + std::to_string(last_received_sequence)))
+        return false;
+
+    int attempts = 1;
+
+    // Wait for the enemy fleet
+    while (attempts <= MAX_ATTEMPTS)
+    {
+        // Check for messages
+        if (server->has_message())
+        {
+            attempts++;
+
+            std::string message = server->get_message();
+
+            if (message.rfind("ERRO ", 0) == 0)
+            {
+                std::cout << message << '\n';
+                continue;
+            }
+
+            // Check for malformed fleet message
+            if (message.rfind("RETOMAR ", 0) != 0 || message.size() <= 9)
+            {
+                message_handler("ERRO Formatação errada ao retomar!");
+                continue;
+            }
+
+            // Check for malformed fleet message
+            if (message.rfind("RETOMAR ") == 0)
+            {
+                int peer_sent_sequence = 0;
+                int peer_received_sequence = 0;
+
+                try
+                {
+                    size_t first_space = message.find(' ');
+                    size_t last_space = message.find_last_of(' ');
+
+                    if (last_space <= first_space + 1)
+                        throw("");
+
+                    size_t index;
+
+                    peer_sent_sequence = std::stoi(message.substr(first_space + 1, last_space - first_space - 1), &index);
+
+                    if (index != message.substr(first_space + 1, last_space - first_space - 1).size())
+                        throw("");
+
+                    peer_received_sequence = std::stoi(message.substr(last_space + 1), &index);
+
+                    if (index != message.substr(last_space + 1).size())
+                        throw("");
+                }
+                catch (...)
+                {
+                    message_handler("ERRO Formatação errada ao retomar!");
+                    continue;
+                }
+
+                in_game = true;
+
+                if (peer_sent_sequence < last_received_sequence || peer_sent_sequence > last_received_sequence + 1)
+                {
+                    message_handler("ERRO sequência dessincronizada!");
+                    return false;
+                }
+
+                if (last_sent_sequence > peer_received_sequence && !last_message.empty())
+                    if (!message_handler(last_message))
+                        return false;
+
+                return true;
+            }
         }
 
         // Try to reconnect if disconnected
