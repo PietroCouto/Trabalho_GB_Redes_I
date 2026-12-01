@@ -14,8 +14,8 @@
 
 int show_usage();
 int validate_options(int argc, char *argv[]);
-int validate_port(char *port);
-int validate_ip(char *string_ip);
+bool validate_port(char *port);
+bool validate_ip(char *string_ip);
 void insert_ships(Board *board);
 void wait_for_enter(std::string message);
 
@@ -41,11 +41,11 @@ int validate_options(int argc, char *argv[])
             return -1;
 
         // Validate the provided IP address
-        if (validate_ip(argv[2]) == -1)
+        if (!validate_ip(argv[2]))
             return -1;
 
         // Validate the provided IP port
-        if (validate_port(argv[3]) == -1)
+        if (!validate_port(argv[3]))
             return -1;
 
         return 0;
@@ -73,7 +73,7 @@ int validate_options(int argc, char *argv[])
  * @param ip C string containing the address
  * @returns -1 for invalid, 0 for valid
  */
-int validate_ip(char *ip)
+bool validate_ip(char *ip)
 {
     char str[INET_ADDRSTRLEN];
 
@@ -81,17 +81,17 @@ int validate_ip(char *ip)
     {
         std::cout << "Endereço IP " << ip << " inválido!\n\n";
 
-        return -1;
+        return false;
     }
 
-    return 0;
+    return true;
 }
 
 /**
  * Checks if the provided IP port is valid
  * @param port
  */
-int validate_port(char *port)
+bool validate_port(char *port)
 {
     int int_port = -1;
 
@@ -106,10 +106,10 @@ int validate_port(char *port)
     if (int_port < 1024 || int_port > 65535)
     {
         std::cout << "Porta " << port << " inválida!\n\n";
-        return -1;
+        return false;
     }
 
-    return 0;
+    return true;
 }
 
 /**
@@ -173,7 +173,7 @@ void insert_ships(Board *board)
 
         std::cin >> direction;
 
-        if (board->insert_ship(line, column, type, direction) == -1)
+        if (!board->insert_ship(line, column, type, direction))
         {
             wait_for_enter("Falha ao inserir!");
             continue;

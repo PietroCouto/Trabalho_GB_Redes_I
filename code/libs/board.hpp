@@ -6,6 +6,11 @@
 #define BOARD_H
 
 #include <iostream>
+#include <sstream>
+#include <vector>
+#include <string>
+#include <cctype>
+
 #include "./ship.hpp"
 
 inline constexpr std::string_view lines = "ABCDEFGHIJ";
@@ -166,7 +171,7 @@ bool Board::validate_coordinates(char line, int column)
 bool Board::validate_ship_placement(char line, int column, std::string type, char direction)
 {
     // Validate the coordinates
-    if (validate_coordinates(line, column) == -1)
+    if (!validate_coordinates(line, column))
         return false;
 
     int size = get_ship_size(type);
@@ -180,7 +185,7 @@ bool Board::validate_ship_placement(char line, int column, std::string type, cha
         return false;
 
     // Validate horizontally
-    if (direction == 'H')
+    if (direction == 'H' || direction == 'h')
     {
         // Check if it is out of bounds
         if (column > (11 - size))
@@ -195,7 +200,7 @@ bool Board::validate_ship_placement(char line, int column, std::string type, cha
     }
 
     // Validate vertically
-    if (direction == 'V')
+    if (direction == 'V' || direction == 'v')
     {
         // Check if it is out of bounds
         if (lines.substr(lines.size() - (size - 1)).find(line) != std::string::npos)
@@ -223,7 +228,11 @@ bool Board::validate_ship_placement(char line, int column, std::string type, cha
 bool Board::insert_ship(char line, int column, std::string type, char direction)
 {
     // Check if it can be inserted on the given coordinates
-    if (validate_ship_placement(line, column, type, direction) == -1)
+    if (!validate_ship_placement(line, column, type, direction))
+        return false;
+
+    // Validate the directions
+    if (direction != 'H' && direction != 'h' && direction != 'V' && direction != 'v')
         return false;
 
     int ship_index = set_placed(type);
@@ -233,12 +242,12 @@ bool Board::insert_ship(char line, int column, std::string type, char direction)
         return false;
 
     // Insert horizontally
-    if (direction == 'H')
+    if (direction == 'H' || direction == 'h')
         for (int j = column - 1; j < column + ships[ship_index].get_size() - 1; j++)
             ally_side[lines.find(line)][j] = ship_index;
 
     // Insert vertically
-    if (direction == 'V')
+    if (direction == 'V' || direction == 'v')
         for (int i = lines.find(line); i < lines.find(line) + ships[ship_index].get_size(); i++)
             ally_side[i][column - 1] = ship_index;
 
@@ -311,16 +320,15 @@ int Board::get_available_ships(std::string type)
 std::string Board::enemy_shot(char line, int column)
 {
     // Check if the game has ended
-    if (!this->game_over)
+    if (this->game_over)
         return std::string("ERRO jogo acabou!");
-    ;
 
     // Check if it is the enemy turn
     if (this->ally_turn)
         return std::string("ERRO turno errado!");
 
     // Check if the coordinates are valid
-    if (validate_coordinates(line, column) == -1)
+    if (!validate_coordinates(line, column))
         return std::string("ERRO Coordenada inválida!");
 
     // Check if it is a repeated shot
@@ -332,7 +340,7 @@ std::string Board::enemy_shot(char line, int column)
     // Check if it hit the water
     if (ally_side[lines.find(line)][column - 1] == -1)
     {
-        ally_side[lines.find(line)][column - 1] = 6;
+        ally_side[lines.find(line)][column - 1] = 7;
 
         return std::string("AGUA");
     }
@@ -359,7 +367,7 @@ std::string Board::enemy_shot(char line, int column)
         result.append(" FIM");
 
     return result;
-};
+}
 
 /**
  * Checks if the game has ended
@@ -407,7 +415,7 @@ int Board::set_placed(std::string type)
 bool Board::ally_shot(char line, int column, bool hit)
 {
     // Check if the game has ended
-    if (!this->game_over)
+    if (this->game_over)
         return false;
 
     // Check if it is the ally turn
@@ -415,7 +423,7 @@ bool Board::ally_shot(char line, int column, bool hit)
         return false;
 
     // Validate the coordinates
-    if (validate_coordinates(line, column) == -1)
+    if (!validate_coordinates(line, column))
         return false;
 
     // Check if it is a repeated shot
@@ -435,7 +443,7 @@ bool Board::ally_shot(char line, int column, bool hit)
  */
 std::string Board::get_fleet()
 {
-    return this->positions;
+    return "FROTA " + this->positions;
 }
 
 /**
@@ -455,11 +463,8 @@ bool Board::get_ally_turn()
  */
 bool Board::validate_ally_shot_coordinates(char line, int column)
 {
-    if (!validate_coordinates(line, column))
-        return false;
-
     // Validate the coordinates
-    if (validate_coordinates(line, column) == -1)
+    if (!validate_coordinates(line, column))
         return false;
 
     // Check if it is a repeated shot
@@ -477,6 +482,123 @@ void Board::set_game_over()
     this->game_over = true;
 }
 
-bool Board::insert_enemy_fleet(std::string) {}
+bool Board::insert_enemy_fleet(std::string fleet_str)
+{
+    // Temporary 10x10 grid to validate placement without corrupting board state
+    char audit_grid[10][10] = {};
+
+    // Expected fleet counts: 1 PA (5), 1 EN (4), 2 CR (3), 2 DE (2)
+    int pa_count = 0;
+    int en_count = 0;
+    int cr_count = 0;
+    int de_count = 0;
+
+    std::stringstream ss(fleet_str);
+    std::string entry;
+
+    // Split by ' ' (e.g., "PA:A3:H DE:B1:V DE:D1:V EN:C6:V CR:I4:H CR:H10:V")
+    while (std::getline(ss, entry, ' '))
+    {
+        if (entry.empty())
+            continue;
+
+        // Expected format: <TYPE>:<ROW><COL>-<ORIENT> (minimum 6 chars, e.g. "PA:A3-H")
+        size_t colon = entry.find(':');
+        size_t dash = entry.find(':', colon == std::string::npos ? 0 : colon + 1);
+        if (colon != 2 || dash == std::string::npos || dash + 2 != entry.size())
+            return false;
+
+        std::string type = entry.substr(0, 2);
+        char row_char = std::toupper(static_cast<unsigned char>(entry[colon + 1]));
+        char orientation = std::toupper(static_cast<unsigned char>(entry[dash + 1]));
+
+        // Validate row (A-J) and orientation (H or V)
+        if (row_char < 'A' || row_char > 'J' || (orientation != 'H' && orientation != 'V'))
+            return false;
+
+        // Parse column (1-10) strictly
+        int col = 0;
+        try
+        {
+            std::string col_str = entry.substr(colon + 2, dash - (colon + 2));
+            size_t idx = 0;
+            col = std::stoi(col_str, &idx);
+            if (idx != col_str.size() || col < 1 || col > 10)
+                return false;
+        }
+        catch (...)
+        {
+            return false;
+        }
+
+        // Determine ship length and enforce exact fleet composition
+        int length = 0;
+        if (type == "PA")
+        {
+            length = 5;
+            pa_count++;
+        }
+        else if (type == "EN")
+        {
+            length = 4;
+            en_count++;
+        }
+        else if (type == "CR")
+        {
+            length = 3;
+            cr_count++;
+        }
+        else if (type == "DE")
+        {
+            length = 2;
+            de_count++;
+        }
+        else
+        {
+            return false;
+        }
+
+        int r = row_char - 'A';
+        int c = col - 1;
+
+        // Bounds check
+        if (orientation == 'H' && c + length > 10)
+            return false;
+        if (orientation == 'V' && r + length > 10)
+            return false;
+
+        // Overlap check and placement on audit grid
+        for (int i = 0; i < length; i++)
+        {
+            int cur_r = (orientation == 'V') ? r + i : r;
+            int cur_c = (orientation == 'H') ? c + i : c;
+
+            if (audit_grid[cur_r][cur_c] != '\0')
+                return false;
+
+            audit_grid[cur_r][cur_c] = 'S';
+        }
+    }
+
+    // Verify exact required ship counts (6 ships total: 1 PA, 1 EN, 2 CR, 2 DE)
+    if (pa_count != 1 || en_count != 1 || cr_count != 2 || de_count != 2)
+        return false;
+
+    // Cross-check the declared fleet against your tracked enemy board hits/misses
+    // (Adjust member name `enemy_board` / cell markers to match your board.hpp)
+    for (int r = 0; r < 10; r++)
+    {
+        for (int c = 0; c < 10; c++)
+        {
+            if (enemy_side[r][c] == 6 && audit_grid[r][c] != 'S')
+                return false;
+
+            if (enemy_side[r][c] == 7 && audit_grid[r][c] == 'S')
+                return false;
+        }
+    }
+
+    return true;
+}
 
 #endif

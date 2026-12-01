@@ -55,7 +55,7 @@ void Ship::shot()
 
 bool Ship::has_sunken()
 {
-    return this->size == this->shots_taken;
+    return this->size >= this->shots_taken;
 }
 
 bool Ship::is_placed()

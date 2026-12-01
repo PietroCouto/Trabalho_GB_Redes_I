@@ -100,14 +100,6 @@ int main(int argc, char *argv[])
     // Start the board
     board = new Board(mode);
 
-    // TODO remove after tests
-    board->insert_ship('A', 3, "PA", 'H');
-    board->insert_ship('B', 1, "DE", 'V');
-    board->insert_ship('D', 1, "DE", 'V');
-    board->insert_ship('C', 6, "EN", 'V');
-    board->insert_ship('I', 4, "CR", 'H');
-    board->insert_ship('H', 10, "CR", 'V');
-
     // Insert the ships into the board
     insert_ships(board);
 
