@@ -10,8 +10,14 @@
 #include <arpa/inet.h>
 #include <limits>
 
+/**
+ * Handmade Libraries
+ */
 #include "board.hpp"
 
+/**
+ * Prototypes
+ */
 int show_usage();
 int validate_options(int argc, char *argv[]);
 bool validate_port(char *port);
@@ -77,6 +83,7 @@ bool validate_ip(char *ip)
 {
     char str[INET_ADDRSTRLEN];
 
+    // Try to cast the IP address
     if (inet_pton(AF_INET, ip, str) != 1)
     {
         std::cout << "Endereço IP " << ip << " inválido!\n\n";
@@ -95,6 +102,7 @@ bool validate_port(char *port)
 {
     int int_port = -1;
 
+    // Try to cast the IP port
     try
     {
         int_port = std::stoi(port);
@@ -103,6 +111,7 @@ bool validate_port(char *port)
     {
     }
 
+    // Check if it is outside the well-known ports
     if (int_port < 1024 || int_port > 65535)
     {
         std::cout << "Porta " << port << " inválida!\n\n";
@@ -129,10 +138,12 @@ int show_usage()
  */
 void insert_ships(Board *board)
 {
+    // Repeat until all ships are positioned
     while (board->get_available_ships("") > 0)
     {
         board->show_board();
 
+        // Display the available ships
         board->show_available_ships();
 
         std::cout << "Digite o tipo de navio (2 letras): ";
@@ -141,8 +152,10 @@ void insert_ships(Board *board)
 
         std::cin >> type;
 
+        // Try to get the ship's size by type
         int size = board->get_ship_size(type);
 
+        // Check the ship's size and type
         if (size == -1)
         {
             wait_for_enter("Tipo Inválido!");
@@ -159,6 +172,7 @@ void insert_ships(Board *board)
 
         std::cout << "Coluna (1-10): ";
 
+        // Validate the column
         if (!(std::cin >> column))
         {
             std::cin.clear();
@@ -173,6 +187,7 @@ void insert_ships(Board *board)
 
         std::cin >> direction;
 
+        // Check for failures while inserting
         if (!board->insert_ship(line, column, type, direction))
         {
             wait_for_enter("Falha ao inserir!");

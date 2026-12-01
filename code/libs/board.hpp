@@ -11,8 +11,12 @@
 #include <string>
 #include <cctype>
 
+/**
+ * Handmade Libraries
+ */
 #include "./ship.hpp"
 
+// Strings for validation
 inline constexpr std::string_view lines = "ABCDEFGHIJ";
 inline constexpr std::string_view ships = "PA EN CR DE";
 
@@ -64,6 +68,8 @@ private:
 /**
  * Constructor
  * @param ally_starts Whether the ally should start the game
+ * @param player_name The name of the player
+ * @param enemy_name The name of the opponent
  */
 Board::Board(bool ally_starts, std::string player_name, std::string enemy_name)
 {
@@ -99,7 +105,8 @@ Board::Board(bool ally_starts, std::string player_name, std::string enemy_name)
  */
 void Board::show_board()
 {
-    std::cout << "              " << player_name << "                           " << enemy_name << "\n\n";
+    std::cout << "              " << player_name;
+    std::cout << "                           " << enemy_name << "\n\n";
     std::cout << "   01 02 03 04 05 06 07 08 09 10     01 02 03 04 05 06 07 08 09 10\n\n";
 
     // Displays the lines
@@ -110,15 +117,19 @@ void Board::show_board()
         // Displays the ally line
         for (int j = 0; j < 10; j++)
         {
+            // Display a ship
             if (ally_side[line][j] >= 0 && ally_side[line][j] < 6)
                 std::cout << ships[ally_side[line][j]].get_type();
 
+            // Display the water
             if (ally_side[line][j] == -1)
                 std::cout << "~~";
 
+            // Display a hit
             if (ally_side[line][j] == 6)
                 std::cout << "XX";
 
+            // Display a miss
             if (ally_side[line][j] == 7)
                 std::cout << "**";
 
@@ -130,15 +141,19 @@ void Board::show_board()
         // Displays the enemy line
         for (int j = 0; j < 10; j++)
         {
+            // Display a ship
             if (enemy_side[line][j] >= 0 && enemy_side[line][j] < 6)
                 std::cout << ships[enemy_side[line][j]].get_type();
 
+            // Display the water
             if (enemy_side[line][j] == -1)
                 std::cout << "~~";
 
+            // Display a hit
             if (enemy_side[line][j] == 6)
                 std::cout << "XX";
 
+            // Display a miss
             if (enemy_side[line][j] == 7)
                 std::cout << "**";
 
@@ -348,6 +363,7 @@ std::string Board::enemy_shot(char line, int column)
     // Check if it hit the water
     if (ally_side[lines.find(line)][column - 1] == -1)
     {
+        // Set the location as a miss
         ally_side[lines.find(line)][column - 1] = 7;
 
         return std::string("AGUA");
@@ -490,6 +506,11 @@ void Board::set_game_over()
     this->game_over = true;
 }
 
+/**
+ * Inserts the enemy fleet
+ * @param fleet_str The enemy's fleet string
+ * @returns Boolean representing the success
+ */
 bool Board::insert_enemy_fleet(std::string fleet_str)
 {
     // Cópia temporária de enemy_side para validar sem corromper o tabuleiro em caso de erro

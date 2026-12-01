@@ -39,7 +39,7 @@ public:
     bool has_message();
 
 private:
-    // Variables
+    // Attributes
     int sock_fd;
     int peer_sock;
     int last_index;

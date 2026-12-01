@@ -18,6 +18,9 @@
 // Maximum reconnection attempts
 #define MAX_ATTEMPTS 15
 
+/**
+ * Global variables
+ */
 inline std::thread listen_t;
 inline Server *server;
 inline Board *board;
@@ -122,10 +125,13 @@ int main(int argc, char *argv[])
         // Ally turn
         if (board->get_ally_turn() && !ally_play_handler() && !board->check_game_over())
         {
-            if (attempts >= 10)
+            // If attempts exceed MAX_ATTEMPTS, something must be broken somewhere
+            if (attempts >= MAX_ATTEMPTS)
             {
-                std::cout << "Excesso de tentativas!\n";
+                // Warn the player that it is killing the game
+                std::cout << "Excesso de tentativas! Encerrando...\n";
 
+                // Warn the peer that it is killing the connection
                 message_handler("ERRO Excesso de tentativas, encerrando!");
 
                 return -1;
@@ -136,13 +142,16 @@ int main(int argc, char *argv[])
             continue;
         }
 
+        // Reset ally attempts
         attempts = 1;
 
-        // Enemy turn
+        // Enemy's turn
         if (!board->get_ally_turn() && !board->check_game_over())
         {
+            // Inform the player that it is waiting for the opponent
             std::cout << "Aguardando jogada de " << enemy_name << "...\n";
 
+            // Check for critical failures
             if (!enemy_play_handler())
                 return -1;
         }
@@ -181,7 +190,7 @@ bool reconnection_handler()
 
     int i = 1;
 
-    // Try to reconnect
+    // Try to reconnect for MAX_ATTEMPTS
     while (!server->is_connected() && i <= MAX_ATTEMPTS)
     {
         std::cout << "[" << i << "] Reconectando...\n";
@@ -303,8 +312,10 @@ bool greetings_handler(std::string *name, std::string *enemy_name)
  */
 bool message_handler(std::string message)
 {
+    // Repeat until success
     while (server->send_message(message) == -1)
     {
+        // Check if it has disconnected and try to reconnect
         if (!server->is_connected() && !reconnection_handler())
             return false;
 
@@ -339,14 +350,18 @@ bool ally_play_handler()
 
         std::cout << "Coluna (1-10): ";
 
+        // Check if the column is valid
         if (!(std::cin >> column))
         {
             std::cin.clear();
             std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+
             wait_for_enter("Coluna inválida!");
+
             continue;
         }
 
+        // Check if the coordinates are a valid play
         if (!board->validate_ally_shot_coordinates(line, column))
         {
             wait_for_enter("Jogada inválida!");
@@ -437,6 +452,7 @@ bool ally_play_handler()
 
                 board->show_board();
 
+                // Display the shot results
                 if (reply.find("AFUNDOU") != std::string::npos)
                     std::cout << reply.substr(reply.find("AFUNDOU")) << "\n\n";
 
@@ -619,18 +635,23 @@ bool enemy_play_handler()
  */
 void farewell_handler()
 {
+    // Send the farewell message without validation
     server->send_message("TCHAU");
 
+    // Start a timer
     auto start = std::chrono::steady_clock::now();
 
     while (true)
     {
+        // Check if the server received the farewell from peer
         if (server->has_message() && server->get_message() == "TCHAU")
             break;
 
+        // Check if the peer already disconnected
         if (!server->is_connected())
             break;
 
+        // Check for timeout
         if (std::chrono::steady_clock::now() - start >= std::chrono::seconds(5))
             break;
 
@@ -701,12 +722,13 @@ bool resume_handler()
 {
     in_game = false;
 
+    // Send resume message
     if (!message_handler("RETOMAR " + std::to_string(last_sent_sequence) + " " + std::to_string(last_received_sequence)))
         return false;
 
     int attempts = 1;
 
-    // Wait for the enemy fleet
+    // Wait for the peer response
     while (attempts <= MAX_ATTEMPTS)
     {
         // Check for messages
@@ -716,27 +738,30 @@ bool resume_handler()
 
             std::string message = server->get_message();
 
+            // Check if an error happened
             if (message.rfind("ERRO ", 0) == 0)
             {
                 std::cout << message << '\n';
                 continue;
             }
 
-            // Check for malformed fleet message
+            // Check for malformed resume message
             if (message.rfind("RETOMAR ", 0) != 0 || message.size() <= 9)
             {
                 message_handler("ERRO Formatação errada ao retomar!");
                 continue;
             }
 
-            // Check for malformed fleet message
+            // Check for resume message
             if (message.rfind("RETOMAR ") == 0)
             {
                 int peer_sent_sequence = 0;
                 int peer_received_sequence = 0;
 
+                // Try to extract the numbers
                 try
                 {
+                    // Find the spaces
                     size_t first_space = message.find(' ');
                     size_t last_space = message.find_last_of(' ');
 
@@ -745,13 +770,17 @@ bool resume_handler()
 
                     size_t index;
 
+                    // Extract the peer sent sequence
                     peer_sent_sequence = std::stoi(message.substr(first_space + 1, last_space - first_space - 1), &index);
 
+                    // Check the peer sent sequence format
                     if (index != message.substr(first_space + 1, last_space - first_space - 1).size())
                         throw("");
 
+                    // Extract the peer received sequence
                     peer_received_sequence = std::stoi(message.substr(last_space + 1), &index);
 
+                    // Check the peer received sequence format
                     if (index != message.substr(last_space + 1).size())
                         throw("");
                 }
@@ -763,12 +792,14 @@ bool resume_handler()
 
                 in_game = true;
 
+                // Check if the sequence is desyncronized
                 if (peer_sent_sequence < last_received_sequence || peer_sent_sequence > last_received_sequence + 1)
                 {
                     message_handler("ERRO sequência dessincronizada!");
                     return false;
                 }
 
+                // Check if the last message was not received
                 if (last_sent_sequence > peer_received_sequence && !last_message.empty())
                     if (!message_handler(last_message))
                         return false;
