@@ -24,11 +24,12 @@
 inline std::thread listen_t;
 inline Server *server;
 inline Board *board;
-inline int sequence;
-inline int enemy_sequence;
-inline int last_received_sequence;
-inline int last_sent_sequence;
-inline std::string last_message;
+inline int sequence = 1;
+inline int enemy_sequence = 1;
+inline int last_received_sequence = 0;
+inline int last_sent_sequence = 0;
+inline std::string last_message = "";
+inline std::string last_reply = "";
 inline bool in_game = false;
 
 /**
@@ -111,11 +112,6 @@ int main(int argc, char *argv[])
     // Handle the ready state process
     if (!ready_handler())
         return -1;
-
-    sequence = 1;
-    enemy_sequence = 1;
-    last_received_sequence = 0;
-    last_message = "";
 
     int attempts = 1;
 
@@ -414,7 +410,17 @@ bool ally_play_handler()
                 // Try to extract the sequence number
                 try
                 {
-                    result_sequence = std::stoi(reply.substr(10));
+                    size_t space_pos = reply.find(' ', 10);
+
+                    if (space_pos == std::string::npos)
+                        throw("");
+
+                    std::string seq_str = reply.substr(10, space_pos - 10);
+                    size_t index = 0;
+                    result_sequence = std::stoi(seq_str, &index);
+
+                    if (index != seq_str.size())
+                        throw("");
                 }
                 catch (...)
                 {
@@ -444,8 +450,6 @@ bool ally_play_handler()
                 // Check if a ship has been sunken
                 if (reply.find("AFUNDOU") != std::string::npos)
                     hit = true;
-
-                last_received_sequence = result_sequence;
 
                 // Register the result
                 board->ally_shot(line, column, hit);
@@ -553,7 +557,7 @@ bool enemy_play_handler()
             // Check if it is a repeated sequence number
             if (enemy_sequence > 1 && shot_sequence == enemy_sequence - 1)
             {
-                if (!message_handler(last_message))
+                if (!message_handler(last_reply))
                     return false;
 
                 continue;
@@ -609,14 +613,11 @@ bool enemy_play_handler()
             reply.append(result);
 
             // Save the reply for later usage
-            last_message = reply;
+            last_reply = reply;
 
             // Send reply
             if (!message_handler(reply))
                 return false;
-
-            last_sent_sequence = enemy_sequence;
-            last_message = reply;
 
             // Increment the sequence number
             enemy_sequence++;
