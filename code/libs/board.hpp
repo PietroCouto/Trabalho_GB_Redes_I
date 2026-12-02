@@ -275,7 +275,7 @@ bool Board::insert_ship(char line, int column, std::string type, char direction)
             ally_side[i][column - 1] = ship_index;
 
     // Save the position
-    this->positions.append(type + ":" + line + std::to_string(column) + ":" + direction);
+    this->positions.append(type + ":" + std::to_string(std::toupper(line)) + std::to_string(column) + ":" + direction);
 
     if (get_available_ships("") > 0)
         this->positions.append(" ");

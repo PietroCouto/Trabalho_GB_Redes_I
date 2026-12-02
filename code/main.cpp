@@ -165,6 +165,9 @@ int main(int argc, char *argv[])
 
     board->show_board();
 
+    // Display the winner
+    std::cout << "Vitória de: " << (board->get_ally_turn() ? enemy_name : name) << "\n\n";
+
     // End the communication
     farewell_handler();
 
@@ -264,7 +267,7 @@ bool greetings_handler(std::string *name, std::string *enemy_name)
         return false;
     }
 
-    std::cout << "Aguardando inimigo...\n";
+    std::cout << "Aguardando inimigo...\n\n";
 
     while (true)
     {
