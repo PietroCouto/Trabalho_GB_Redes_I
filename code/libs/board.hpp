@@ -250,6 +250,8 @@ bool Board::validate_ship_placement(char line, int column, std::string type, cha
  */
 bool Board::insert_ship(char line, int column, std::string type, char direction)
 {
+    line = std::toupper(line);
+
     // Check if it can be inserted on the given coordinates
     if (!validate_ship_placement(line, column, type, direction))
         return false;
@@ -350,6 +352,8 @@ std::string Board::enemy_shot(char line, int column)
     if (this->ally_turn)
         return std::string("ERRO turno errado!");
 
+    line = std::toupper(line);
+
     // Check if the coordinates are valid
     if (!validate_coordinates(line, column))
         return std::string("ERRO Coordenada inválida!");
@@ -446,6 +450,8 @@ bool Board::ally_shot(char line, int column, bool hit)
     if (!this->ally_turn)
         return false;
 
+    line = std::toupper(line);
+
     // Validate the coordinates
     if (!validate_coordinates(line, column))
         return false;
@@ -487,6 +493,8 @@ bool Board::get_ally_turn()
  */
 bool Board::validate_ally_shot_coordinates(char line, int column)
 {
+    line = std::toupper(line);
+
     // Validate the coordinates
     if (!validate_coordinates(line, column))
         return false;
