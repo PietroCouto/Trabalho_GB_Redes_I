@@ -25,6 +25,7 @@ inline std::thread listen_t;
 inline Server *server;
 inline Board *board;
 inline int sequence;
+inline int enemy_sequence;
 inline int last_received_sequence;
 inline int last_sent_sequence;
 inline std::string last_message;
@@ -112,6 +113,7 @@ int main(int argc, char *argv[])
         return -1;
 
     sequence = 1;
+    enemy_sequence = 1;
     last_received_sequence = 0;
     last_message = "";
 
@@ -549,7 +551,7 @@ bool enemy_play_handler()
             }
 
             // Check if it is a repeated sequence number
-            if (sequence > 1 && shot_sequence == sequence - 1)
+            if (enemy_sequence > 1 && shot_sequence == enemy_sequence - 1)
             {
                 if (!message_handler(last_message))
                     return false;
@@ -558,7 +560,7 @@ bool enemy_play_handler()
             }
 
             // Check if the sequence number matches the expected one
-            if (shot_sequence != sequence)
+            if (shot_sequence != enemy_sequence)
                 continue;
 
             // Get the line coordinate
@@ -586,7 +588,7 @@ bool enemy_play_handler()
             }
 
             // Assembles the reply
-            std::string reply = "RESULTADO " + std::to_string(sequence) + " ";
+            std::string reply = "RESULTADO " + std::to_string(enemy_sequence) + " ";
 
             // Perform the play
             std::string result = board->enemy_shot(line, column);
@@ -613,11 +615,11 @@ bool enemy_play_handler()
             if (!message_handler(reply))
                 return false;
 
-            last_sent_sequence = sequence;
+            last_sent_sequence = enemy_sequence;
             last_message = reply;
 
             // Increment the sequence number
-            sequence++;
+            enemy_sequence++;
 
             return true;
         }
