@@ -14,6 +14,10 @@
 #include <cstring>
 #include <unistd.h>
 #include <atomic>
+#include <chrono>
+#include <ctime>
+#include <iomanip>
+#include <sstream>
 
 #define BUFFER_SIZE 1024
 
@@ -59,6 +63,8 @@ private:
     // Methods
     int start_server(int port);
     int start_client(const char *ip, int port);
+
+    std::string get_timestamp();
 };
 
 /**
@@ -150,6 +156,10 @@ int Server::start_server(int port)
     // Check if the socket was openned successfully
     if (this->sock_fd == -1)
         return -1;
+
+    // Allow socket reusage
+    int opt = 1;
+    setsockopt(this->sock_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
     // Try to bind the socket
     if (bind(sock_fd, (struct sockaddr *)&this->address, sizeof(this->address)) == -1)
@@ -264,7 +274,7 @@ int Server::send_message(const std::string &message)
     std::string payload = message + '\n';
 
     if (this->file.is_open())
-         this->file << "[SEND] " << message << std::endl;
+        this->file << this->get_timestamp() << " [SEND] " << message << std::endl;
 
     return send(this->mode ? this->peer_sock : this->sock_fd, payload.c_str(), payload.size(), 0);
 }
@@ -328,7 +338,7 @@ std::string Server::get_message()
     this->last_index = j;
 
     if (this->file.is_open())
-        this->file << "[RECV] " << message << std::endl;
+        this->file << this->get_timestamp() << " [RECV] " << message << std::endl;
 
     return message;
 }
@@ -415,6 +425,26 @@ void Server::close_connection()
 {
     shutdown(this->mode ? this->peer_sock : this->sock_fd, SHUT_RDWR);
     this->has_connection = false;
+}
+
+/**
+ * Get the timestamp
+ * @returns The timestamp string
+ */
+std::string Server::get_timestamp()
+{
+    auto now = std::chrono::system_clock::now();
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()) % 1000;
+    std::time_t t = std::chrono::system_clock::to_time_t(now);
+
+    std::tm tm_buf{};
+    localtime_r(&t, &tm_buf); // Thread-safe no Linux/POSIX
+
+    std::ostringstream oss;
+    oss << std::put_time(&tm_buf, "%H:%M:%S")
+        << '.' << std::setfill('0') << std::setw(3) << ms.count();
+
+    return oss.str();
 }
 
 #endif
