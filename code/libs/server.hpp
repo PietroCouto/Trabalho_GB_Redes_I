@@ -6,6 +6,7 @@
 #define SERVER_H
 
 #include <iostream>
+#include <fstream>
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -44,6 +45,7 @@ private:
     int peer_sock;
     int last_index;
     int mode;
+    std::ofstream file;
 
     sockaddr_in address;
     sockaddr_in peer_address;
@@ -74,6 +76,11 @@ Server::Server(int mode)
     // Invalidate the sockets
     this->sock_fd = -1;
     this->peer_sock = -1;
+
+    if (mode == 1)
+        this->file = std::ofstream("./logs_server.txt");
+    else
+        this->file = std::ofstream("./logs_client.txt");
 }
 
 /**
@@ -100,6 +107,9 @@ Server::~Server()
         // Invalidate the use
         this->peer_sock = -1;
     }
+
+    if (this->file.is_open())
+        this->file.close();
 };
 
 /**
@@ -252,6 +262,10 @@ int Server::send_message(const std::string &message)
         return -1;
 
     std::string payload = message + '\n';
+
+    if (this->file.is_open())
+         this->file << "[SEND] " << message << std::endl;
+
     return send(this->mode ? this->peer_sock : this->sock_fd, payload.c_str(), payload.size(), 0);
 }
 
@@ -312,6 +326,9 @@ std::string Server::get_message()
 
     // Set the last index
     this->last_index = j;
+
+    if (this->file.is_open())
+        this->file << "[RECV] " << message << std::endl;
 
     return message;
 }
